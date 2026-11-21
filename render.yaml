@@ -1,0 +1,34 @@
+services:
+  - type: keyvalue
+    name: breathewise-cache
+    ipAllowList: []
+    maxmemoryPolicy: allkeys-lru
+    persistenceMode: off
+  - type: web
+    name: breathewise-api
+    runtime: docker
+    dockerfilePath: ./backend/Dockerfile
+    dockerContext: ./backend
+    healthCheckPath: /api/health
+    envVars:
+      - key: APP_ENV
+        value: production
+      - key: ENABLE_MOCK_AI
+        value: "false"
+      - key: GEMINI_MODEL
+        value: gemini-3.8-flash
+      - key: GEMINI_API_KEY
+        sync: false
+      - key: ALLOWED_ORIGINS
+        sync: false
+      - key: REDIS_URL
+        fromService:
+          type: keyvalue
+          name: breathewise-cache
+          property: connectionString
+      - key: RATE_LIMIT_HMAC_KEY
+        sync: false
+      - key: RATE_LIMIT_PER_MINUTE
+        value: "60"
+      - key: AI_RATE_LIMIT_PER_MINUTE
+        value: "10"

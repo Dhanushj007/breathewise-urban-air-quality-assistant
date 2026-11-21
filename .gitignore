@@ -1,0 +1,32 @@
+# Frontend
+node_modules/
+frontend/dist/
+frontend/.vite/
+frontend/.npm-cache/
+frontend/coverage/
+frontend/playwright-report/
+frontend/test-results/
+frontend/lighthouse-report*
+
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+venv/
+.pytest_cache/
+.coverage
+htmlcov/
+backend/.cache/
+
+# Secrets and local configuration
+.env
+.env.*
+!.env.example
+
+# Editors / OS
+.DS_Store
+Thumbs.db
+.vscode/*
+!.vscode/extensions.json
+
