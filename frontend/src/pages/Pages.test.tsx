@@ -3,9 +3,12 @@ import { useState } from 'react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { AirQuality, Preferences, RoutineResponse } from '../types'
 import { defaultPreferences } from '../utils/preferences'
-import { RoutinePage } from './Pages'
+import { FamilyPage, IndoorPage, InsightsPage, RoutinePage, SustainablePage } from './Pages'
 
-afterEach(() => vi.unstubAllGlobals())
+afterEach(() => {
+  vi.unstubAllGlobals()
+  localStorage.clear()
+})
 
 const air: AirQuality = {
   city: 'New Delhi',
@@ -97,5 +100,84 @@ describe('RoutinePage', () => {
     fireEvent.click(screen.getByRole('button', { name: /ask ai to adapt this plan/i }))
     await waitFor(() => expect(onAsk).toHaveBeenCalledOnce())
     expect(onAsk.mock.calls[0]?.[0]).toContain('outdoor_worker')
+  })
+})
+
+describe('IndoorPage', () => {
+  it('shows room-specific steps and ventilation guidance', () => {
+    render(<IndoorPage category="Severe" />)
+
+    expect(screen.getByRole('heading', { name: 'Living room' })).toBeInTheDocument()
+    expect(screen.getByRole('heading', { name: 'Kitchen' })).toBeInTheDocument()
+    expect(screen.getByText(/exhaust fan that vents outdoors/i)).toBeInTheDocument()
+    expect(
+      screen.getByText(/Ventilate when the outdoor air is relatively cleaner/i),
+    ).toBeInTheDocument()
+    expect(screen.getByText('Severe')).toBeInTheDocument()
+  })
+})
+
+describe('SustainablePage', () => {
+  it('tracks and persists selected actions on this device', async () => {
+    render(<SustainablePage />)
+
+    const progress = screen.getByRole('progressbar', { name: 'Sustainable actions explored' })
+    expect(progress).toHaveAttribute('aria-valuenow', '0')
+
+    fireEvent.click(screen.getByRole('button', { name: 'Mark Choose a shared ride as explored' }))
+
+    expect(
+      screen.getByRole('button', { name: 'Unmark Choose a shared ride as explored' }),
+    ).toHaveAttribute('aria-pressed', 'true')
+    await waitFor(() => {
+      expect(JSON.parse(localStorage.getItem('breathewise-actions') ?? '[]')).toContain('transit')
+    })
+  })
+})
+
+describe('FamilyPage', () => {
+  it('shows general guidance for the listed sensitive groups', () => {
+    render(<FamilyPage category="Severe" />)
+
+    expect(screen.getByRole('heading', { name: 'Children' })).toBeInTheDocument()
+    expect(screen.getByRole('heading', { name: 'Older adults' })).toBeInTheDocument()
+    expect(screen.getByRole('heading', { name: 'Outdoor workers' })).toBeInTheDocument()
+    expect(
+      screen.getByText(/does not diagnose conditions or recommend medicines/i),
+    ).toBeInTheDocument()
+    expect(screen.getAllByText('Severe')).toHaveLength(2)
+  })
+})
+
+describe('InsightsPage', () => {
+  it('shows measured-source context, pollutant availability, and hourly trend data', () => {
+    const airWithTrend: AirQuality = {
+      ...air,
+      hourly: [
+        { time: '2026-11-21T08:00', aqi: 150, pm2_5: 72, pm10: 100 },
+        { time: '2026-11-21T09:00', aqi: 160, pm2_5: 80, pm10: 108 },
+        { time: '2026-11-21T10:00', aqi: 168, pm2_5: 85, pm10: 120 },
+      ],
+    }
+    render(<InsightsPage air={airWithTrend} />)
+
+    expect(screen.getByRole('heading', { name: /New Delhi, India/ })).toBeInTheDocument()
+    expect(screen.getByRole('img', { name: /AQI hourly model estimates/ })).toBeInTheDocument()
+    expect(screen.getByText('Fine particles can reach deep into the lungs.')).toBeInTheDocument()
+    expect(screen.getAllByText('Unavailable').length).toBeGreaterThan(0)
+    expect(
+      screen.getByText(/No personal savings or avoided emissions are quantified/i),
+    ).toBeInTheDocument()
+  })
+
+  it('explains when location data is unavailable', () => {
+    render(<InsightsPage air={null} />)
+
+    expect(
+      screen.getByRole('heading', { name: 'Pollution insights are waiting' }),
+    ).toBeInTheDocument()
+    expect(
+      screen.getByText(/Search for a city to see current model estimates/i),
+    ).toBeInTheDocument()
   })
 })

@@ -5,65 +5,26 @@ import { Topbar } from './components/Topbar'
 import { Overview } from './components/Overview'
 import { AssistantPanel } from './components/AssistantPanel'
 import { useAirQuality } from './hooks/useAirQuality'
-import type { NavKey, Preferences } from './types'
-import { defaultPreferences } from './utils/preferences'
+import type { NavKey } from './types'
+import { loadPreferences, savePreferences } from './utils/preferences'
 
 const RoutinePage = lazy(() =>
-  import('./pages/Pages').then(({ RoutinePage: Component }) => ({ default: Component })),
+  import('./pages/RoutinePage').then(({ RoutinePage: Component }) => ({ default: Component })),
 )
 const IndoorPage = lazy(() =>
-  import('./pages/Pages').then(({ IndoorPage: Component }) => ({ default: Component })),
+  import('./pages/IndoorPage').then(({ IndoorPage: Component }) => ({ default: Component })),
 )
 const SustainablePage = lazy(() =>
-  import('./pages/Pages').then(({ SustainablePage: Component }) => ({ default: Component })),
+  import('./pages/SustainablePage').then(({ SustainablePage: Component }) => ({
+    default: Component,
+  })),
 )
 const FamilyPage = lazy(() =>
-  import('./pages/Pages').then(({ FamilyPage: Component }) => ({ default: Component })),
+  import('./pages/FamilyPage').then(({ FamilyPage: Component }) => ({ default: Component })),
 )
 const InsightsPage = lazy(() =>
-  import('./pages/Pages').then(({ InsightsPage: Component }) => ({ default: Component })),
+  import('./pages/InsightsPage').then(({ InsightsPage: Component }) => ({ default: Component })),
 )
-
-const validActivities = new Set<Preferences['activity']>(['light', 'moderate', 'high'])
-const validTransports = new Set<Preferences['transport']>([
-  'transit',
-  'car',
-  'walk',
-  'cycle',
-  'remote',
-])
-const validLifestyles = new Set<Preferences['lifestyle']>([
-  'family',
-  'student',
-  'outdoor_worker',
-  'sensitive',
-  'general',
-])
-
-function readPreferences(): Preferences {
-  try {
-    const stored: unknown = JSON.parse(localStorage.getItem('breathewise-preferences') ?? 'null')
-    if (!stored || typeof stored !== 'object' || Array.isArray(stored)) return defaultPreferences
-    const saved = stored as Record<string, unknown>
-    return {
-      schedule:
-        typeof saved.schedule === 'string' && saved.schedule.length <= 120
-          ? saved.schedule
-          : defaultPreferences.schedule,
-      activity: validActivities.has(saved.activity as Preferences['activity'])
-        ? (saved.activity as Preferences['activity'])
-        : defaultPreferences.activity,
-      transport: validTransports.has(saved.transport as Preferences['transport'])
-        ? (saved.transport as Preferences['transport'])
-        : defaultPreferences.transport,
-      lifestyle: validLifestyles.has(saved.lifestyle as Preferences['lifestyle'])
-        ? (saved.lifestyle as Preferences['lifestyle'])
-        : defaultPreferences.lifestyle,
-    }
-  } catch {
-    return defaultPreferences
-  }
-}
 
 export default function App() {
   const [active, setActive] = useState<NavKey>('overview')
@@ -76,17 +37,13 @@ export default function App() {
   const [locating, setLocating] = useState(false)
   const [locationError, setLocationError] = useState('')
   const [assistantPrompt, setAssistantPrompt] = useState('')
-  const [preferences, setPreferences] = useState<Preferences>(readPreferences)
+  const [preferences, setPreferences] = useState(loadPreferences)
   const { data: air, loading, error } = useAirQuality(city, coordinates, refreshKey)
   const toggleMenu = useCallback(() => setMenuOpen((open) => !open), [])
   const clearAssistantPrompt = useCallback(() => setAssistantPrompt(''), [])
 
   useEffect(() => {
-    try {
-      localStorage.setItem('breathewise-preferences', JSON.stringify(preferences))
-    } catch {
-      /* Storage is optional. */
-    }
+    savePreferences(preferences)
   }, [preferences])
 
   const searchCity = useCallback(

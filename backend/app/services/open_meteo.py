@@ -25,7 +25,7 @@ def validate_city(city: str) -> str:
     return cleaned
 
 
-async def _get_json(url: str, params: dict[str, object]) -> dict:
+async def _get_json(url: str, params: dict[str, object]) -> dict[str, object]:
     timeout = httpx.Timeout(settings.open_meteo_timeout_seconds)
     try:
         async with httpx.AsyncClient(timeout=timeout, follow_redirects=False) as client:
@@ -46,7 +46,7 @@ async def _get_json(url: str, params: dict[str, object]) -> dict:
         ) from exc
 
 
-async def _geocode(city: str) -> dict:
+async def _geocode(city: str) -> dict[str, object]:
     key = city.casefold()
     cached = await geo_cache.get(key)
     if isinstance(cached, dict):
