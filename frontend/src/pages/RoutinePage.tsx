@@ -3,6 +3,11 @@ import { Activity, ArrowRight, Check, CircleAlert, Leaf, Sparkles } from 'lucide
 import type { AirQuality, Preferences, RoutineResponse } from '../types'
 import { api } from '../services/api'
 import { AqiBadge } from '../components/AqiBadge'
+import { isActivity, isLifestyle, isTransport } from '../utils/preferences'
+
+function buildAssistantPlanPrompt(city: string, preferences: Preferences): string {
+  return `Adapt my rule-based plan for ${city}. Use my schedule (${preferences.schedule}), activity level (${preferences.activity}), transport (${preferences.transport}), and lifestyle (${preferences.lifestyle}). Use the current air-quality context supplied separately and clearly say when data is unavailable. Give practical morning, afternoon, and evening steps with qualitative impacts. Do not invent numerical savings.`
+}
 
 export function RoutinePage({
   city,
@@ -40,8 +45,10 @@ export function RoutinePage({
     }
   }
 
-  const field = (name: keyof Preferences, value: string) =>
-    onPreferences({ ...preferences, [name]: value })
+  function updatePreference<K extends keyof Preferences>(key: K, value: Preferences[K]) {
+    onPreferences({ ...preferences, [key]: value })
+  }
+
   return (
     <div className="page-stack">
       <div className="routine-intro panel">
@@ -72,7 +79,7 @@ export function RoutinePage({
             Work or school schedule
             <input
               value={preferences.schedule}
-              onChange={(event) => field('schedule', event.target.value)}
+              onChange={(event) => updatePreference('schedule', event.target.value)}
               maxLength={120}
               placeholder="e.g. 9 AM – 5 PM"
             />
@@ -82,7 +89,10 @@ export function RoutinePage({
               Outdoor activity
               <select
                 value={preferences.activity}
-                onChange={(event) => field('activity', event.target.value)}
+                onChange={(event) => {
+                  const next = event.target.value
+                  if (isActivity(next)) updatePreference('activity', next)
+                }}
               >
                 <option value="light">Light</option>
                 <option value="moderate">Moderate</option>
@@ -93,7 +103,10 @@ export function RoutinePage({
               Usual transport
               <select
                 value={preferences.transport}
-                onChange={(event) => field('transport', event.target.value)}
+                onChange={(event) => {
+                  const next = event.target.value
+                  if (isTransport(next)) updatePreference('transport', next)
+                }}
               >
                 <option value="transit">Public transport</option>
                 <option value="car">Personal car</option>
@@ -107,7 +120,10 @@ export function RoutinePage({
             Who should the plan consider?
             <select
               value={preferences.lifestyle}
-              onChange={(event) => field('lifestyle', event.target.value)}
+              onChange={(event) => {
+                const next = event.target.value
+                if (isLifestyle(next)) updatePreference('lifestyle', next)
+              }}
             >
               <option value="family">Family household</option>
               <option value="student">Student</option>
@@ -154,9 +170,7 @@ export function RoutinePage({
                     type="button"
                     className="routine-ai-button"
                     onClick={() =>
-                      onAskAssistant(
-                        `Adapt my rule-based plan for ${result.city}. Use my schedule (${preferences.schedule}), activity level (${preferences.activity}), transport (${preferences.transport}), and lifestyle (${preferences.lifestyle}). Use the current air-quality context supplied separately and clearly say when data is unavailable. Give practical morning, afternoon, and evening steps with qualitative impacts. Do not invent numerical savings.`,
-                      )
+                      onAskAssistant(buildAssistantPlanPrompt(result.city, preferences))
                     }
                   >
                     <Sparkles size={14} aria-hidden="true" /> Ask AI to adapt this plan

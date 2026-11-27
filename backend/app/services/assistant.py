@@ -9,6 +9,7 @@ from app.schemas.models import (
     AssistantResponse,
     GeminiInteractionResponse,
 )
+from app.services.http import read_bounded_bytes
 
 SYSTEM_INSTRUCTION = (
     "You are BreatheWise, a cautious urban air-quality guide for families and communities during winter smog. "
@@ -50,6 +51,58 @@ def _development_mock(request: AssistantRequest) -> AssistantResponse:
     return AssistantResponse(reply=reply, provider="development_mock")
 
 
+GEMINI_INTERACTIONS_URL = "https://generativelanguage.googleapis.com/v1beta/interactions"
+
+
+def _extract_reply_text(payload: GeminiInteractionResponse) -> str:
+    if payload.status != "completed":
+        raise ValueError("Gemini did not complete the interaction.")
+    reply = " ".join(
+        part.text.strip()
+        for step in payload.steps
+        if step.type == "model_output"
+        for part in step.content
+        if part.type == "text" and part.text and part.text.strip()
+    ).strip()
+    if not reply:
+        raise ValueError("Empty Gemini response")
+    return reply[:6000]
+
+
+async def _call_gemini(user_input: str) -> AssistantResponse:
+    async with (
+        httpx.AsyncClient(
+            timeout=settings.gemini_timeout_seconds, follow_redirects=False
+        ) as client,
+        client.stream(
+            "POST",
+            GEMINI_INTERACTIONS_URL,
+            headers={
+                "x-goog-api-key": settings.gemini_api_key,
+                "content-type": "application/json",
+            },
+            json={
+                "model": settings.gemini_model,
+                "system_instruction": SYSTEM_INSTRUCTION,
+                "input": user_input,
+                "store": False,
+                "generation_config": {
+                    "temperature": 0.4,
+                    "thinking_level": "low",
+                    "max_output_tokens": 700,
+                },
+            },
+        ) as response,
+    ):
+        body = await read_bounded_bytes(
+            response,
+            settings.max_upstream_body_bytes,
+            "Gemini response exceeded the configured size limit.",
+        )
+    payload = GeminiInteractionResponse.model_validate_json(body)
+    return AssistantResponse(reply=_extract_reply_text(payload), provider="gemini")
+
+
 async def answer(request: AssistantRequest) -> AssistantResponse:
     if not settings.gemini_api_key:
         if settings.app_env == "development" and settings.enable_mock_ai:
@@ -68,49 +121,8 @@ async def answer(request: AssistantRequest) -> AssistantResponse:
         f"Recent conversation:\n{conversation or '(no earlier messages)'}\n\n"
         f"User's current question: {request.message}"
     )
-    url = "https://generativelanguage.googleapis.com/v1beta/interactions"
     try:
-        async with httpx.AsyncClient(
-            timeout=settings.gemini_timeout_seconds, follow_redirects=False
-        ) as client:
-            async with client.stream(
-                "POST",
-                url,
-                headers={
-                    "x-goog-api-key": settings.gemini_api_key,
-                    "content-type": "application/json",
-                },
-                json={
-                    "model": settings.gemini_model,
-                    "system_instruction": SYSTEM_INSTRUCTION,
-                    "input": user_input,
-                    "store": False,
-                    "generation_config": {
-                        "temperature": 0.4,
-                        "thinking_level": "low",
-                        "max_output_tokens": 700,
-                    },
-                },
-            ) as response:
-                response.raise_for_status()
-                body = bytearray()
-                async for chunk in response.aiter_bytes():
-                    if len(body) + len(chunk) > settings.max_upstream_body_bytes:
-                        raise ValueError("Gemini response exceeded the configured size limit.")
-                    body.extend(chunk)
-            payload = GeminiInteractionResponse.model_validate_json(body)
-            if payload.status != "completed":
-                raise ValueError("Gemini did not complete the interaction.")
-        reply = " ".join(
-            part.text.strip()
-            for step in payload.steps
-            if step.type == "model_output"
-            for part in step.content
-            if part.type == "text" and part.text and part.text.strip()
-        ).strip()
-        if not reply:
-            raise ValueError("Empty Gemini response")
-        return AssistantResponse(reply=reply[:6000], provider="gemini")
+        return await _call_gemini(user_input)
     except (httpx.HTTPError, ValueError, ValidationError, TypeError) as exc:
         # Do not log request content, provider errors, or credentials.
         raise RuntimeError(

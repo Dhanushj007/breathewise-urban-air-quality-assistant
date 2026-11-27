@@ -1,12 +1,13 @@
 from __future__ import annotations
 
-from collections.abc import Awaitable, Callable
+from typing import TYPE_CHECKING
 
 from starlette.responses import JSONResponse
 
-from app.core.rate_limit import RateLimitBackendUnavailable, rate_limiter
+from app.core.rate_limit import RateLimitBackendUnavailableError, rate_limiter
 
-ASGIApp = Callable[..., Awaitable[None]]
+if TYPE_CHECKING:
+    from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
 
 class RequestSizeLimitMiddleware:
@@ -14,45 +15,25 @@ class RequestSizeLimitMiddleware:
         self.app = app
         self.max_bytes = max_bytes
 
-    async def __call__(self, scope: dict, receive: Callable, send: Callable) -> None:
+    async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
         if scope["type"] != "http" or not scope.get("path", "").startswith("/api/"):
             await self.app(scope, receive, send)
             return
 
-        content_length = next(
-            (value for key, value in scope.get("headers", []) if key.lower() == b"content-length"),
-            None,
-        )
-        if content_length is not None:
-            try:
-                if int(content_length) > self.max_bytes:
-                    await self._too_large(scope, receive, send)
-                    return
-            except ValueError:
-                await self._too_large(scope, receive, send)
-                return
+        if self._content_length_invalid_or_too_large(scope):
+            await self._too_large(scope, receive, send)
+            return
 
-        chunks: list[bytes] = []
-        total = 0
-        while True:
-            message = await receive()
-            if message["type"] == "http.disconnect":
-                return
-            if message["type"] != "http.request":
-                continue
-            chunk = message.get("body", b"")
-            total += len(chunk)
-            if total > self.max_bytes:
-                await self._too_large(scope, receive, send)
-                return
-            chunks.append(chunk)
-            if not message.get("more_body", False):
-                break
+        body = await self._read_bounded_body(receive)
+        if body is None:
+            return
+        if body is _BODY_TOO_LARGE:
+            await self._too_large(scope, receive, send)
+            return
 
-        body = b"".join(chunks)
         replayed = False
 
-        async def replay_receive() -> dict:
+        async def replay_receive() -> Message:
             nonlocal replayed
             if replayed:
                 return {"type": "http.disconnect"}
@@ -61,16 +42,48 @@ class RequestSizeLimitMiddleware:
 
         await self.app(scope, replay_receive, send)
 
-    async def _too_large(self, scope: dict, receive: Callable, send: Callable) -> None:
+    def _content_length_invalid_or_too_large(self, scope: Scope) -> bool:
+        content_length = next(
+            (value for key, value in scope.get("headers", []) if key.lower() == b"content-length"),
+            None,
+        )
+        if content_length is None:
+            return False
+        try:
+            return int(content_length) > self.max_bytes
+        except ValueError:
+            return True
+
+    async def _read_bounded_body(self, receive: Receive) -> bytes | object | None:
+        chunks: list[bytes] = []
+        total = 0
+        while True:
+            message = await receive()
+            if message["type"] == "http.disconnect":
+                return None
+            if message["type"] != "http.request":
+                continue
+            chunk = message.get("body", b"")
+            total += len(chunk)
+            if total > self.max_bytes:
+                return _BODY_TOO_LARGE
+            chunks.append(chunk)
+            if not message.get("more_body", False):
+                return b"".join(chunks)
+
+    async def _too_large(self, scope: Scope, receive: Receive, send: Send) -> None:
         response = JSONResponse(status_code=413, content={"detail": "Request body is too large."})
         await response(scope, receive, send)
+
+
+_BODY_TOO_LARGE = object()
 
 
 class RateLimitMiddleware:
     def __init__(self, app: ASGIApp) -> None:
         self.app = app
 
-    async def __call__(self, scope: dict, receive: Callable, send: Callable) -> None:
+    async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
         path = scope.get("path", "")
         method = scope.get("method", "GET")
         if (
@@ -86,7 +99,7 @@ class RateLimitMiddleware:
         client_ip = client[0] if client else "unknown"
         try:
             allowed = await rate_limiter.allow(client_ip, assistant=path == "/api/assistant")
-        except RateLimitBackendUnavailable:
+        except RateLimitBackendUnavailableError:
             response = JSONResponse(
                 status_code=503,
                 content={"detail": "Request protection is temporarily unavailable."},
@@ -108,12 +121,12 @@ class SecurityHeadersMiddleware:
     def __init__(self, app: ASGIApp) -> None:
         self.app = app
 
-    async def __call__(self, scope: dict, receive: Callable, send: Callable) -> None:
+    async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
         if scope["type"] != "http":
             await self.app(scope, receive, send)
             return
 
-        async def send_with_headers(message: dict) -> None:
+        async def send_with_headers(message: Message) -> None:
             if message["type"] == "http.response.start":
                 headers = list(message.get("headers", []))
                 safe_headers = [

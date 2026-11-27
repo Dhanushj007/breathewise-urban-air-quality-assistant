@@ -56,11 +56,12 @@ const habits = [
   },
 ]
 
+const actionsStorageKey = 'breathewise-actions'
 const habitIds = new Set(habits.map(({ id }) => id))
 
 function readCompletedHabits(): string[] {
   try {
-    const stored: unknown = JSON.parse(localStorage.getItem('breathewise-actions') ?? '[]')
+    const stored: unknown = JSON.parse(localStorage.getItem(actionsStorageKey) ?? '[]')
     return Array.isArray(stored)
       ? [
           ...new Set(
@@ -73,14 +74,18 @@ function readCompletedHabits(): string[] {
   }
 }
 
+function saveCompletedHabits(completed: string[]): void {
+  try {
+    localStorage.setItem(actionsStorageKey, JSON.stringify(completed))
+  } catch {
+    /* Storage is optional. */
+  }
+}
+
 export function SustainablePage() {
   const [completed, setCompleted] = useState<string[]>(readCompletedHabits)
   useEffect(() => {
-    try {
-      localStorage.setItem('breathewise-actions', JSON.stringify(completed))
-    } catch {
-      /* Storage is optional. */
-    }
+    saveCompletedHabits(completed)
   }, [completed])
   const toggle = (id: string) =>
     setCompleted((current) =>
@@ -148,29 +153,29 @@ export function SustainablePage() {
         </span>
       </div>
       <div className="habit-grid">
-        {habits.map(({ id, title, text, icon: Icon, color }) => (
-          <article
-            key={id}
-            className={`panel habit-card ${completed.includes(id) ? 'habit-done' : ''}`}
-          >
-            <div className={`habit-icon ${color}`}>
-              <Icon size={19} />
-            </div>
-            <button
-              className="habit-check"
-              onClick={() => toggle(id)}
-              aria-label={`${completed.includes(id) ? 'Unmark' : 'Mark'} ${title} as explored`}
-              aria-pressed={completed.includes(id)}
-            >
-              {completed.includes(id) ? <Check size={15} /> : <span />}
-            </button>
-            <h3>{title}</h3>
-            <p>{text}</p>
-            <div className="habit-impact">
-              <Leaf size={14} /> A practical lower-emission choice
-            </div>
-          </article>
-        ))}
+        {habits.map(({ id, title, text, icon: Icon, color }) => {
+          const isCompleted = completed.includes(id)
+          return (
+            <article key={id} className={`panel habit-card ${isCompleted ? 'habit-done' : ''}`}>
+              <div className={`habit-icon ${color}`}>
+                <Icon size={19} />
+              </div>
+              <button
+                className="habit-check"
+                onClick={() => toggle(id)}
+                aria-label={`${isCompleted ? 'Unmark' : 'Mark'} ${title} as explored`}
+                aria-pressed={isCompleted}
+              >
+                {isCompleted ? <Check size={15} /> : <span />}
+              </button>
+              <h3>{title}</h3>
+              <p>{text}</p>
+              <div className="habit-impact">
+                <Leaf size={14} /> A practical lower-emission choice
+              </div>
+            </article>
+          )
+        })}
       </div>
     </div>
   )

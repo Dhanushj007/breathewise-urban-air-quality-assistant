@@ -3,7 +3,11 @@ import { useState } from 'react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { AirQuality, Preferences, RoutineResponse } from '../types'
 import { defaultPreferences } from '../utils/preferences'
-import { FamilyPage, IndoorPage, InsightsPage, RoutinePage, SustainablePage } from './Pages'
+import { FamilyPage } from './FamilyPage'
+import { IndoorPage } from './IndoorPage'
+import { InsightsPage } from './InsightsPage'
+import { RoutinePage } from './RoutinePage'
+import { SustainablePage } from './SustainablePage'
 
 afterEach(() => {
   vi.unstubAllGlobals()

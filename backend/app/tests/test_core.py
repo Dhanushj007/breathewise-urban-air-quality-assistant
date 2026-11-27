@@ -7,7 +7,7 @@ import pytest
 from redis.exceptions import ConnectionError
 
 from app.core.config import Settings, settings
-from app.core.rate_limit import RateLimitBackendUnavailable, RateLimiter
+from app.core.rate_limit import RateLimitBackendUnavailableError, RateLimiter
 from app.services import cache
 
 
@@ -100,5 +100,5 @@ def test_production_rate_limiting_fails_closed_if_redis_is_down(monkeypatch):
 
     monkeypatch.setattr(cache, "_redis", BrokenRedis())
     monkeypatch.setattr(settings, "app_env", "production")
-    with pytest.raises(RateLimitBackendUnavailable):
+    with pytest.raises(RateLimitBackendUnavailableError):
         asyncio.run(RateLimiter().allow("192.0.2.10", assistant=False))

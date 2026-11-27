@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import logging
 from contextlib import asynccontextmanager
+from typing import TYPE_CHECKING
 
 from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
@@ -15,6 +16,9 @@ from app.core.middleware import (
     SecurityHeadersMiddleware,
 )
 from app.services.cache import close_shared_store, connect_shared_store
+
+if TYPE_CHECKING:
+    from collections.abc import AsyncIterator
 
 logger = logging.getLogger(__name__)
 
@@ -34,7 +38,7 @@ logging.getLogger("uvicorn.access").addFilter(PrivacySafeAccessFilter())
 
 
 @asynccontextmanager
-async def lifespan(_: FastAPI):
+async def lifespan(_: FastAPI) -> AsyncIterator[None]:
     await connect_shared_store()
     try:
         yield

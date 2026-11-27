@@ -1,7 +1,21 @@
-import type { AirQuality, AssistantResponse, Preferences, RoutineResponse } from '../types'
+import type {
+  AirQuality,
+  AqiCategory,
+  AssistantResponse,
+  ChatMessage,
+  Preferences,
+  RoutineResponse,
+} from '../types'
 
 const configuredOrigin = import.meta.env.VITE_API_BASE_URL?.trim().replace(/\/$/, '')
 const apiRoot = configuredOrigin ? `${configuredOrigin}/api` : '/api'
+
+function readErrorDetail(payload: unknown): string | undefined {
+  if (typeof payload !== 'object' || payload === null || !('detail' in payload)) {
+    return undefined
+  }
+  return typeof payload.detail === 'string' ? payload.detail : undefined
+}
 
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
   let response: Response
@@ -19,9 +33,22 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
       cause: error,
     })
   }
-  const body = (await response.json().catch(() => ({}))) as { detail?: string }
-  if (!response.ok) throw new Error(body.detail || 'Something went wrong. Please try again.')
+  const body: unknown = await response.json().catch(() => null)
+  if (!response.ok) {
+    throw new Error(readErrorDetail(body) || 'Something went wrong. Please try again.')
+  }
   return body as T
+}
+
+export interface AssistantRequestPayload {
+  message: string
+  city: string
+  lifestyle: Preferences['lifestyle']
+  schedule: string
+  current_aqi: number | null
+  category: AqiCategory
+  pollutants: AirQuality['pollutants'] | null
+  history: ChatMessage[]
 }
 
 export const api = {
@@ -42,14 +69,6 @@ export const api = {
         category: air?.category ?? 'Unavailable',
       }),
     }),
-  assistant: (payload: {
-    message: string
-    city: string
-    lifestyle: string
-    schedule: string
-    current_aqi: number | null
-    category: string
-    pollutants: AirQuality['pollutants'] | null
-    history: { role: 'user' | 'assistant'; content: string }[]
-  }) => request<AssistantResponse>('/assistant', { method: 'POST', body: JSON.stringify(payload) }),
+  assistant: (payload: AssistantRequestPayload) =>
+    request<AssistantResponse>('/assistant', { method: 'POST', body: JSON.stringify(payload) }),
 }

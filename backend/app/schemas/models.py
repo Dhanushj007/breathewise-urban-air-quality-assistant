@@ -5,6 +5,13 @@ from typing import Literal
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 AQICategory = Literal["Good", "Moderate", "Poor", "Very Poor", "Severe", "Unavailable"]
+Lifestyle = Literal["family", "student", "outdoor_worker", "sensitive", "general"]
+
+
+def _require_city_letters(value: str) -> str:
+    if not any(character.isalpha() for character in value):
+        raise ValueError("Enter a city name")
+    return value
 
 
 class Pollutants(BaseModel):
@@ -53,7 +60,7 @@ class AssistantRequest(BaseModel):
 
     message: str = Field(min_length=1, max_length=2000)
     city: str = Field(min_length=2, max_length=80)
-    lifestyle: Literal["family", "student", "outdoor_worker", "sensitive", "general"] = "family"
+    lifestyle: Lifestyle = "family"
     schedule: str = Field(default="", max_length=120)
     current_aqi: float | None = Field(default=None, ge=0, le=500)
     category: AQICategory = "Unavailable"
@@ -63,9 +70,7 @@ class AssistantRequest(BaseModel):
     @field_validator("city")
     @classmethod
     def safe_city(cls, value: str) -> str:
-        if not any(character.isalpha() for character in value):
-            raise ValueError("Enter a city name")
-        return value
+        return _require_city_letters(value)
 
 
 class RoutineRequest(BaseModel):
@@ -75,16 +80,14 @@ class RoutineRequest(BaseModel):
     schedule: str = Field(default="9:00–17:00", max_length=120)
     activity: Literal["light", "moderate", "high"] = "moderate"
     transport: Literal["transit", "car", "walk", "cycle", "remote"] = "transit"
-    lifestyle: Literal["family", "student", "outdoor_worker", "sensitive", "general"] = "family"
+    lifestyle: Lifestyle = "family"
     current_aqi: float | None = Field(default=None, ge=0, le=500)
     category: AQICategory = "Unavailable"
 
     @field_validator("city")
     @classmethod
     def safe_city(cls, value: str) -> str:
-        if not any(character.isalpha() for character in value):
-            raise ValueError("Enter a city name")
-        return value.strip()
+        return _require_city_letters(value.strip())
 
 
 class RoutineBlock(BaseModel):

@@ -3,7 +3,6 @@ from __future__ import annotations
 import json
 import logging
 import time
-from typing import Any
 
 from redis.asyncio import Redis
 from redis.exceptions import RedisError
@@ -19,6 +18,13 @@ class TTLCache:
         self.ttl_seconds = ttl_seconds
         self.max_entries = max_entries
         self._items: dict[str, tuple[float, str]] = {}
+
+    @property
+    def items(self) -> dict[str, tuple[float, str]]:
+        return self._items
+
+    def delete(self, key: str) -> None:
+        self._items.pop(key, None)
 
     def get(self, key: str) -> str | None:
         cached = self._items.get(key)
@@ -49,12 +55,12 @@ class SharedTTLCache:
 
     @property
     def _items(self) -> dict[str, tuple[float, str]]:
-        return self._local._items
+        return self._local.items
 
     def _key(self, key: str) -> str:
         return f"breathewise:{self.namespace}:{key}"
 
-    async def get(self, key: str) -> Any | None:
+    async def get(self, key: str) -> object | None:
         redis = _redis
         if redis is not None:
             try:
@@ -69,10 +75,10 @@ class SharedTTLCache:
         try:
             return json.loads(value)
         except json.JSONDecodeError:
-            self._local._items.pop(key, None)
+            self._local.delete(key)
             return None
 
-    async def set(self, key: str, value: Any) -> None:
+    async def set(self, key: str, value: object) -> None:
         serialized = json.dumps(value, ensure_ascii=False, separators=(",", ":"), allow_nan=False)
         self._local.set(key, serialized)
         redis = _redis

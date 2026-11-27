@@ -1,13 +1,22 @@
 import { useEffect, useRef, useState } from 'react'
 import { ArrowUp, Bot, CheckCircle2, LoaderCircle, Sparkles, UserRound } from 'lucide-react'
-import type { AirQuality, Preferences } from '../types'
+import type { AirQuality, AssistantProvider, ChatMessage, Preferences } from '../types'
 import { api } from '../services/api'
 
-interface Message {
-  role: 'user' | 'assistant'
-  content: string
-  provider?: 'gemini' | 'development_mock' | 'unavailable'
+interface AssistantChatMessage extends ChatMessage {
+  id: number
+  provider?: AssistantProvider
   configured?: boolean
+}
+
+const providerLabels: Record<AssistantProvider, string> = {
+  gemini: 'Gemini',
+  development_mock: 'Development mock',
+  unavailable: 'No AI response generated',
+}
+
+function formatProviderMeta(provider: AssistantProvider, configured?: boolean): string {
+  return `${providerLabels[provider]}${configured === false ? ' · Setup needed' : ''}`
 }
 
 const starters = [
@@ -29,11 +38,12 @@ export function AssistantPanel({
   initialPrompt?: string
   onInitialPromptConsumed: () => void
 }) {
-  const [messages, setMessages] = useState<Message[]>([])
+  const [messages, setMessages] = useState<AssistantChatMessage[]>([])
   const [text, setText] = useState(initialPrompt)
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState('')
   const inputRef = useRef<HTMLTextAreaElement>(null)
+  const nextMessageId = useRef(0)
 
   useEffect(() => {
     if (!initialPrompt) return
@@ -45,7 +55,8 @@ export function AssistantPanel({
     const message = content.trim()
     if (!message || loading) return
     const prior = messages
-    setMessages([...prior, { role: 'user', content: message }])
+    const userMessageId = (nextMessageId.current += 1)
+    setMessages([...prior, { id: userMessageId, role: 'user', content: message }])
     setText('')
     setError('')
     setLoading(true)
@@ -62,9 +73,11 @@ export function AssistantPanel({
           .slice(-8)
           .map(({ role, content: previous }) => ({ role, content: previous })),
       })
+      const replyMessageId = (nextMessageId.current += 1)
       setMessages((current) => [
         ...current,
         {
+          id: replyMessageId,
           role: 'assistant',
           content: result.reply,
           provider: result.provider,
@@ -133,10 +146,10 @@ export function AssistantPanel({
               <span className="message-meta">BreatheWise · Air quality guide</span>
             </div>
           </div>
-          {messages.map((message, index) => (
+          {messages.map((message) => (
             <div
               className={`chat-message ${message.role === 'user' ? 'user-message' : 'assistant-message'}`}
-              key={`${index}-${message.role}`}
+              key={message.id}
             >
               <div className="message-avatar">
                 {message.role === 'user' ? <UserRound size={15} /> : <Sparkles size={15} />}
@@ -145,12 +158,7 @@ export function AssistantPanel({
                 <p>{message.content}</p>
                 {message.provider && (
                   <span className="message-meta">
-                    {message.provider === 'gemini'
-                      ? 'Gemini'
-                      : message.provider === 'development_mock'
-                        ? 'Development mock'
-                        : 'No AI response generated'}
-                    {message.configured === false ? ' · Setup needed' : ''}
+                    {formatProviderMeta(message.provider, message.configured)}
                   </span>
                 )}
               </div>

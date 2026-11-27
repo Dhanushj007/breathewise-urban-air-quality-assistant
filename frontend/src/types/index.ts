@@ -47,9 +47,16 @@ export interface RoutineResponse {
   recommendation_source: 'rule_based'
 }
 
+export type AssistantProvider = 'gemini' | 'development_mock' | 'unavailable'
+
+export interface ChatMessage {
+  role: 'user' | 'assistant'
+  content: string
+}
+
 export interface AssistantResponse {
   reply: string
-  provider: 'gemini' | 'development_mock' | 'unavailable'
+  provider: AssistantProvider
   configured: boolean
 }
 

@@ -5,6 +5,8 @@ import { formatValue } from '../utils/aqi'
 
 type Metric = 'aqi' | 'pm2_5' | 'pm10'
 
+const metrics: readonly Metric[] = ['aqi', 'pm2_5', 'pm10']
+
 const metricInfo: Record<Metric, { label: string; unit: string; color: string }> = {
   aqi: { label: 'AQI', unit: 'index', color: '#4f8060' },
   pm2_5: { label: 'PM2.5', unit: 'µg/m³', color: '#b65e42' },
@@ -14,6 +16,65 @@ const metricInfo: Record<Metric, { label: string; unit: string; color: string }>
 const chartWidth = 720
 const chartHeight = 260
 const plot = { left: 48, right: 16, top: 18, bottom: 34 }
+const innerWidth = chartWidth - plot.left - plot.right
+const innerHeight = chartHeight - plot.top - plot.bottom
+
+interface ChartPoint {
+  time: string
+  label: string
+  value: number
+  x: number
+  y: number
+}
+
+function buildChartModel(points: HourlyPoint[], metric: Metric) {
+  const validPoints = points.flatMap((point) => {
+    const value = point[metric]
+    return value == null ? [] : [{ time: point.time, label: point.time.slice(11, 16), value }]
+  })
+
+  const values = validPoints.map((point) => point.value)
+  const first = values[0]
+  const last = values.at(-1)
+  const direction = first != null && last != null ? last - first : 0
+  const trend = direction > 2 ? 'Rising' : direction < -2 ? 'Falling' : 'Mostly steady'
+  const max = Math.max(1, ...values)
+
+  const chartPoints: ChartPoint[] = validPoints.map((point, index) => ({
+    ...point,
+    x:
+      plot.left +
+      (validPoints.length <= 1 ? innerWidth / 2 : (index * innerWidth) / (validPoints.length - 1)),
+    y: plot.top + innerHeight - (point.value / max) * innerHeight,
+  }))
+
+  const line = chartPoints
+    .map((point, index) => `${index === 0 ? 'M' : 'L'} ${point.x.toFixed(2)} ${point.y.toFixed(2)}`)
+    .join(' ')
+  const lastPoint = chartPoints.at(-1)
+  const area = lastPoint
+    ? `${line} L ${lastPoint.x.toFixed(2)} ${chartHeight - plot.bottom} L ${plot.left} ${chartHeight - plot.bottom} Z`
+    : ''
+
+  const ticks = [0, 0.25, 0.5, 0.75, 1].map((fraction) => ({
+    value: max * fraction,
+    y: plot.top + innerHeight - fraction * innerHeight,
+  }))
+
+  const tickIndexes =
+    chartPoints.length <= 4
+      ? chartPoints.map((_, index) => index)
+      : [
+          ...new Set([
+            0,
+            Math.round((chartPoints.length - 1) / 3),
+            Math.round(((chartPoints.length - 1) * 2) / 3),
+            chartPoints.length - 1,
+          ]),
+        ]
+
+  return { chartPoints, direction, trend, line, area, ticks, tickIndexes }
+}
 
 export function PollutionChart({
   points,
@@ -23,54 +84,12 @@ export function PollutionChart({
   compact?: boolean
 }) {
   const [metric, setMetric] = useState<Metric>('aqi')
-  const chartData = useMemo(
-    () =>
-      points
-        .map((point) => ({
-          ...point,
-          label: point.time.slice(11, 16),
-        }))
-        .filter((point) => point[metric] != null),
+  const { chartPoints, direction, trend, line, area, ticks, tickIndexes } = useMemo(
+    () => buildChartModel(points, metric),
     [points, metric],
   )
-  const values = chartData.map((point) => point[metric] as number)
-  const first = values[0]
-  const last = values.at(-1)
-  const direction = first != null && last != null ? last - first : 0
-  const trend = direction > 2 ? 'Rising' : direction < -2 ? 'Falling' : 'Mostly steady'
-  const max = Math.max(1, ...values)
-  const min = 0
-  const range = max - min || 1
-  const innerWidth = chartWidth - plot.left - plot.right
-  const innerHeight = chartHeight - plot.top - plot.bottom
-  const coordinate = (value: number, index: number) => ({
-    x:
-      plot.left +
-      (chartData.length <= 1 ? innerWidth / 2 : (index * innerWidth) / (chartData.length - 1)),
-    y: plot.top + innerHeight - ((value - min) / range) * innerHeight,
-  })
-  const line = values
-    .map((value, index) => {
-      const { x, y } = coordinate(value, index)
-      return `${index === 0 ? 'M' : 'L'} ${x.toFixed(2)} ${y.toFixed(2)}`
-    })
-    .join(' ')
-  const area = values.length
-    ? `${line} L ${coordinate(values.at(-1) ?? 0, values.length - 1).x.toFixed(2)} ${chartHeight - plot.bottom} L ${plot.left} ${chartHeight - plot.bottom} Z`
-    : ''
-  const ticks = [0, 0.25, 0.5, 0.75, 1].map((fraction) => max * fraction)
-  const tickIndexes =
-    chartData.length <= 4
-      ? chartData.map((_, index) => index)
-      : [
-          ...new Set([
-            0,
-            Math.round((chartData.length - 1) / 3),
-            Math.round(((chartData.length - 1) * 2) / 3),
-            chartData.length - 1,
-          ]),
-        ]
-  const title = `${metricInfo[metric].label} hourly model estimates`
+  const activeMetric = metricInfo[metric]
+  const title = `${activeMetric.label} hourly model estimates`
 
   return (
     <section
@@ -88,7 +107,7 @@ export function PollutionChart({
           </div>
         </div>
         <div className="chart-controls" role="group" aria-label="Chart pollutant">
-          {(['aqi', 'pm2_5', 'pm10'] as Metric[]).map((value) => (
+          {metrics.map((value) => (
             <button
               key={value}
               type="button"
@@ -101,7 +120,7 @@ export function PollutionChart({
           ))}
         </div>
       </div>
-      {chartData.length > 1 ? (
+      {chartPoints.length > 1 ? (
         <>
           <div className="trend-summary">
             <span className="trend-pill">
@@ -112,7 +131,7 @@ export function PollutionChart({
               )}
               {trend}
             </span>
-            <span>Last {chartData.length} model time steps</span>
+            <span>Last {chartPoints.length} model time steps</span>
           </div>
           <div className="chart-wrap">
             <svg
@@ -126,66 +145,64 @@ export function PollutionChart({
               <desc id="pollution-chart-description">
                 {trend}. Values are Open-Meteo model estimates. A data table follows the chart.
               </desc>
-              {ticks.map((tick) => {
-                const y = plot.top + innerHeight - (tick / range) * innerHeight
-                return (
-                  <g key={tick} aria-hidden="true">
-                    <line
-                      x1={plot.left}
-                      x2={chartWidth - plot.right}
-                      y1={y}
-                      y2={y}
-                      className="chart-gridline"
-                    />
-                    <text x={plot.left - 8} y={y + 4} textAnchor="end" className="chart-axis-label">
-                      {formatValue(tick, 0)}
-                    </text>
-                  </g>
-                )
-              })}
+              {ticks.map((tick) => (
+                <g key={tick.value} aria-hidden="true">
+                  <line
+                    x1={plot.left}
+                    x2={chartWidth - plot.right}
+                    y1={tick.y}
+                    y2={tick.y}
+                    className="chart-gridline"
+                  />
+                  <text
+                    x={plot.left - 8}
+                    y={tick.y + 4}
+                    textAnchor="end"
+                    className="chart-axis-label"
+                  >
+                    {formatValue(tick.value, 0)}
+                  </text>
+                </g>
+              ))}
               {tickIndexes.map((index) => {
-                const location = coordinate(values[index] ?? 0, index)
+                const point = chartPoints[index]
+                if (!point) return null
                 return (
                   <text
                     key={index}
-                    x={location.x}
+                    x={point.x}
                     y={chartHeight - 8}
                     textAnchor="middle"
                     className="chart-axis-label"
                     aria-hidden="true"
                   >
-                    {chartData[index]?.label}
+                    {point.label}
                   </text>
                 )
               })}
-              <path d={area} fill={metricInfo[metric].color} opacity="0.12" aria-hidden="true" />
+              <path d={area} fill={activeMetric.color} opacity="0.12" aria-hidden="true" />
               <path
                 d={line}
                 fill="none"
-                stroke={metricInfo[metric].color}
+                stroke={activeMetric.color}
                 strokeWidth="3"
                 strokeLinejoin="round"
                 strokeLinecap="round"
                 aria-hidden="true"
               />
-              {chartData.map((point, index) => {
-                const value = point[metric]
-                if (value == null) return null
-                const location = coordinate(value, index)
-                return (
-                  <circle
-                    key={`${point.time}-${index}`}
-                    cx={location.x}
-                    cy={location.y}
-                    r="3.5"
-                    fill={metricInfo[metric].color}
-                    stroke="white"
-                    strokeWidth="1.5"
-                  >
-                    <title>{`${point.label}: ${formatValue(value, 1)} ${metricInfo[metric].unit}`}</title>
-                  </circle>
-                )
-              })}
+              {chartPoints.map((point, index) => (
+                <circle
+                  key={`${point.time}-${index}`}
+                  cx={point.x}
+                  cy={point.y}
+                  r="3.5"
+                  fill={activeMetric.color}
+                  stroke="white"
+                  strokeWidth="1.5"
+                >
+                  <title>{`${point.label}: ${formatValue(point.value, 1)} ${activeMetric.unit}`}</title>
+                </circle>
+              ))}
             </svg>
           </div>
           <details className="chart-data-details">
@@ -196,16 +213,16 @@ export function PollutionChart({
                 <thead>
                   <tr>
                     <th scope="col">Time</th>
-                    <th scope="col">{metricInfo[metric].label}</th>
+                    <th scope="col">{activeMetric.label}</th>
                     <th scope="col">Unit</th>
                   </tr>
                 </thead>
                 <tbody>
-                  {chartData.map((point, index) => (
+                  {chartPoints.map((point, index) => (
                     <tr key={`${point.time}-${index}`}>
                       <th scope="row">{point.time}</th>
-                      <td>{formatValue(point[metric], 1)}</td>
-                      <td>{metricInfo[metric].unit}</td>
+                      <td>{formatValue(point.value, 1)}</td>
+                      <td>{activeMetric.unit}</td>
                     </tr>
                   ))}
                 </tbody>

@@ -40,8 +40,8 @@ return 1
 """
 
 
-class RateLimitBackendUnavailable(RuntimeError):
-    pass
+class RateLimitBackendUnavailableError(RuntimeError):
+    """Raised when the shared Redis rate-limit backend is unreachable in production."""
 
 
 class RateLimiter:
@@ -74,7 +74,7 @@ class RateLimiter:
                 return bool(result)
             except RedisError as exc:
                 if settings.app_env == "production":
-                    raise RateLimitBackendUnavailable from exc
+                    raise RateLimitBackendUnavailableError from exc
                 logger.warning("Shared rate limiting failed; development is using local limits.")
 
         return await self._allow_local(identity, assistant=assistant)

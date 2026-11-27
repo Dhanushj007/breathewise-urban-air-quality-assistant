@@ -3,47 +3,16 @@ import type { AirQuality } from '../types'
 import { AqiBadge } from '../components/AqiBadge'
 import { PollutionChart } from '../components/PollutionChart'
 import { formatValue } from '../utils/aqi'
+import { pollutantDefinitions } from '../utils/pollutants'
 
 export function InsightsPage({ air }: { air: AirQuality | null }) {
   const pollutants = air?.pollutants
-  const breakdown = [
-    {
-      key: 'PM2.5',
-      value: pollutants?.pm2_5 ?? null,
-      text: 'Fine particles can reach deep into the lungs.',
-      color: '#de8f73',
-    },
-    {
-      key: 'PM10',
-      value: pollutants?.pm10 ?? null,
-      text: 'Larger airborne particles from dust and combustion.',
-      color: '#e0b54f',
-    },
-    {
-      key: 'NO₂',
-      value: pollutants?.no2 ?? null,
-      text: 'Often associated with traffic and fuel combustion.',
-      color: '#9c8bb8',
-    },
-    {
-      key: 'O₃',
-      value: pollutants?.o3 ?? null,
-      text: 'Ground-level ozone can irritate airways.',
-      color: '#78a887',
-    },
-    {
-      key: 'SO₂',
-      value: pollutants?.so2 ?? null,
-      text: 'A gas produced mainly by burning sulfur-containing fuels.',
-      color: '#6c9fab',
-    },
-    {
-      key: 'CO',
-      value: pollutants?.co ?? null,
-      text: 'A colorless gas from incomplete combustion.',
-      color: '#77877e',
-    },
-  ]
+  const breakdown = pollutantDefinitions.map(({ key, name, insightDescription, color }) => ({
+    key: name,
+    value: pollutants?.[key] ?? null,
+    text: insightDescription,
+    color,
+  }))
   return (
     <div className="page-stack">
       {!air ? (

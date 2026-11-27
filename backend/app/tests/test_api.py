@@ -1,8 +1,14 @@
+import asyncio
+import logging
+
+from fastapi import HTTPException
 from fastapi.testclient import TestClient
 
 from app.core import config
-from app.main import app
-from app.schemas.models import AirQualityResponse, Pollutants
+from app.core.rate_limit import rate_limiter
+from app.main import PrivacySafeAccessFilter, app
+from app.schemas.models import AirQualityResponse, AssistantRequest, Pollutants
+from app.services.assistant import answer
 
 client = TestClient(app)
 
@@ -24,8 +30,6 @@ def test_city_input_rejects_script_payload():
 
 def test_missing_location_returns_not_found(monkeypatch):
     async def no_location(city):
-        from fastapi import HTTPException
-
         raise HTTPException(status_code=404, detail="No matching city was found.")
 
     monkeypatch.setattr("app.api.routes.open_meteo.get_air_quality", no_location)
@@ -36,8 +40,6 @@ def test_missing_location_returns_not_found(monkeypatch):
 
 def test_upstream_errors_are_safe(monkeypatch):
     async def failed(city):
-        from fastapi import HTTPException
-
         raise HTTPException(status_code=502, detail="Air quality data is temporarily unavailable.")
 
     monkeypatch.setattr("app.api.routes.open_meteo.get_air_quality", failed)
@@ -59,11 +61,6 @@ def test_gemini_missing_key_has_explicit_configuration_message(monkeypatch):
 
 
 def test_mock_ai_is_labeled_and_requires_development(monkeypatch):
-    import asyncio
-
-    from app.schemas.models import AssistantRequest
-    from app.services.assistant import answer
-
     monkeypatch.setattr(config.settings, "gemini_api_key", "")
     monkeypatch.setattr(config.settings, "app_env", "development")
     monkeypatch.setattr(config.settings, "enable_mock_ai", True)
@@ -155,8 +152,6 @@ def test_cors_rejects_unlisted_origins():
 
 
 def test_assistant_has_a_separate_rate_limit(monkeypatch):
-    from app.core.rate_limit import rate_limiter
-
     ip = "192.0.2.88"
     rate_limiter.clear()
     monkeypatch.setattr(config.settings, "ai_rate_limit_per_minute", 1)
@@ -174,10 +169,6 @@ def test_assistant_has_a_separate_rate_limit(monkeypatch):
 
 
 def test_access_log_filter_redacts_personal_query_data():
-    import logging
-
-    from app.main import PrivacySafeAccessFilter
-
     record = logging.makeLogRecord(
         {
             "args": (

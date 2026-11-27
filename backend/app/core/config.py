@@ -78,6 +78,12 @@ class Settings:
         if self.app_env == "production" and self.enable_mock_ai:
             raise ValueError("ENABLE_MOCK_AI cannot be enabled in production.")
 
+        self._validate_origins()
+        self._validate_redis_url()
+        if self.app_env == "production":
+            self._validate_production_settings()
+
+    def _validate_origins(self) -> None:
         for origin in self.allowed_origins:
             parsed = urlsplit(origin)
             if (
@@ -92,27 +98,27 @@ class Settings:
             ):
                 raise ValueError("ALLOWED_ORIGINS must contain exact HTTP(S) origins only.")
 
-        if self.redis_url:
-            redis = urlsplit(self.redis_url)
-            if redis.scheme not in {"redis", "rediss"} or not redis.hostname:
-                raise ValueError("REDIS_URL must be a redis:// or rediss:// URL.")
+    def _validate_redis_url(self) -> None:
+        if not self.redis_url:
+            return
+        redis = urlsplit(self.redis_url)
+        if redis.scheme not in {"redis", "rediss"} or not redis.hostname:
+            raise ValueError("REDIS_URL must be a redis:// or rediss:// URL.")
 
-        if self.app_env == "production":
-            if not self.allowed_origins or any(
-                urlsplit(origin).hostname in {"localhost", "127.0.0.1", "::1"}
-                for origin in self.allowed_origins
-            ):
-                raise ValueError(
-                    "Production ALLOWED_ORIGINS must list deployed frontend origins only."
-                )
-            if not self.redis_url:
-                raise ValueError(
-                    "REDIS_URL is required in production for shared rate limiting and caching."
-                )
-            if len(self.rate_limit_hmac_key) < 32:
-                raise ValueError(
-                    "RATE_LIMIT_HMAC_KEY must contain at least 32 characters in production."
-                )
+    def _validate_production_settings(self) -> None:
+        if not self.allowed_origins or any(
+            urlsplit(origin).hostname in {"localhost", "127.0.0.1", "::1"}
+            for origin in self.allowed_origins
+        ):
+            raise ValueError("Production ALLOWED_ORIGINS must list deployed frontend origins only.")
+        if not self.redis_url:
+            raise ValueError(
+                "REDIS_URL is required in production for shared rate limiting and caching."
+            )
+        if len(self.rate_limit_hmac_key) < 32:
+            raise ValueError(
+                "RATE_LIMIT_HMAC_KEY must contain at least 32 characters in production."
+            )
 
 
 settings = Settings()

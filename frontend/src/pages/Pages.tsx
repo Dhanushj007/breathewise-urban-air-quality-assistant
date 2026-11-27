@@ -1,5 +1,0 @@
-export { FamilyPage } from './FamilyPage'
-export { IndoorPage } from './IndoorPage'
-export { InsightsPage } from './InsightsPage'
-export { RoutinePage } from './RoutinePage'
-export { SustainablePage } from './SustainablePage'

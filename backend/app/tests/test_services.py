@@ -3,6 +3,7 @@ import json
 
 import httpx
 import pytest
+from fastapi import HTTPException
 
 from app.core import config
 from app.schemas.models import AssistantRequest, Pollutants
@@ -61,8 +62,6 @@ def test_open_meteo_rejects_invalid_city_before_network():
 
 def test_open_meteo_handles_unavailable_source(monkeypatch):
     async def source_error(url, params):
-        from fastapi import HTTPException
-
         raise HTTPException(status_code=502, detail="Air quality data is temporarily unavailable.")
 
     air_cache._items.clear()

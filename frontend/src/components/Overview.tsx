@@ -1,11 +1,59 @@
 import { useMemo, type CSSProperties } from 'react'
-import { ArrowRight, Clock3, HeartPulse, ShieldCheck, Sparkles, Wind } from 'lucide-react'
+import {
+  ArrowRight,
+  Clock3,
+  HeartPulse,
+  ShieldCheck,
+  Sparkles,
+  Wind,
+  type LucideIcon,
+} from 'lucide-react'
 import type { AirQuality, NavKey } from '../types'
 import { AqiBadge } from './AqiBadge'
 import { PollutantCards } from './PollutantCard'
 import { formatValue, precaution } from '../utils/aqi'
 import { EmptyData } from './EmptyData'
 import { PollutionChart } from './PollutionChart'
+
+interface MeterStyle extends CSSProperties {
+  '--aqi-progress': string
+}
+
+interface NextStepItem {
+  target: NavKey
+  title: string
+  description: string
+  ariaLabel: string
+  iconClass: string
+  icon: LucideIcon
+}
+
+const nextSteps: readonly NextStepItem[] = [
+  {
+    target: 'indoor',
+    title: 'Keep indoor air fresh',
+    description: 'Ventilate when outdoor conditions improve.',
+    ariaLabel: 'Indoor air guidance',
+    iconClass: 'step-icon',
+    icon: Wind,
+  },
+  {
+    target: 'sustainable',
+    title: 'Choose a shared trip',
+    description: 'Transit can replace separate car journeys.',
+    ariaLabel: 'Sustainable choices',
+    iconClass: 'step-icon leaf-step',
+    icon: Sparkles,
+  },
+  {
+    target: 'family',
+    title: 'Check on loved ones',
+    description: 'Plan outdoor time around their needs.',
+    ariaLabel: 'Family safety guidance',
+    iconClass: 'step-icon heart-step',
+    icon: HeartPulse,
+  },
+]
 
 const tipsByCategory: Record<AirQuality['category'], string[]> = {
   Good: [
@@ -45,10 +93,7 @@ export function Overview({
   onNavigate: (key: NavKey) => void
   onRetry: () => void
 }) {
-  const tips = useMemo(
-    () => tipsByCategory[air?.category ?? 'Unavailable'] ?? tipsByCategory.Unavailable,
-    [air?.category],
-  )
+  const tips = useMemo(() => tipsByCategory[air?.category ?? 'Unavailable'], [air?.category])
   if (!air && loading)
     return (
       <div
@@ -64,6 +109,7 @@ export function Overview({
     )
   if (!air) return <EmptyData retry={onRetry} />
   const percentage = Math.max(0, Math.min(100, ((air.aqi ?? 0) / 500) * 100))
+  const meterStyle: MeterStyle = { '--aqi-progress': `${percentage}%` }
   const updated = new Date(air.updated_at)
   const updatedLabel = Number.isNaN(updated.getTime())
     ? 'Time unavailable'
@@ -104,7 +150,7 @@ export function Overview({
           <div className="aqi-meter-layout">
             <div
               className="aqi-meter"
-              style={{ '--aqi-progress': `${percentage}%` } as CSSProperties}
+              style={meterStyle}
               role="img"
               aria-label={`AQI ${air.aqi ?? 'unavailable'}, ${air.category}`}
             >
@@ -192,42 +238,20 @@ export function Overview({
               </div>
             </div>
           </div>
-          <div className="next-step-item">
-            <span className="step-icon">
-              <Wind size={16} />
-            </span>
-            <div>
-              <strong>Keep indoor air fresh</strong>
-              <p>Ventilate when outdoor conditions improve.</p>
+          {nextSteps.map(({ target, title, description, ariaLabel, iconClass, icon: Icon }) => (
+            <div className="next-step-item" key={target}>
+              <span className={iconClass}>
+                <Icon size={16} />
+              </span>
+              <div>
+                <strong>{title}</strong>
+                <p>{description}</p>
+              </div>
+              <button onClick={() => onNavigate(target)} aria-label={ariaLabel}>
+                <ArrowRight size={15} />
+              </button>
             </div>
-            <button onClick={() => onNavigate('indoor')} aria-label="Indoor air guidance">
-              <ArrowRight size={15} />
-            </button>
-          </div>
-          <div className="next-step-item">
-            <span className="step-icon leaf-step">
-              <Sparkles size={16} />
-            </span>
-            <div>
-              <strong>Choose a shared trip</strong>
-              <p>Transit can replace separate car journeys.</p>
-            </div>
-            <button onClick={() => onNavigate('sustainable')} aria-label="Sustainable choices">
-              <ArrowRight size={15} />
-            </button>
-          </div>
-          <div className="next-step-item">
-            <span className="step-icon heart-step">
-              <HeartPulse size={16} />
-            </span>
-            <div>
-              <strong>Check on loved ones</strong>
-              <p>Plan outdoor time around their needs.</p>
-            </div>
-            <button onClick={() => onNavigate('family')} aria-label="Family safety guidance">
-              <ArrowRight size={15} />
-            </button>
-          </div>
+          ))}
         </section>
       </div>
       <div className="data-attribution">

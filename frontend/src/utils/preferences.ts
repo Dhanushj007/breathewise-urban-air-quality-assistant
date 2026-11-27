@@ -25,24 +25,43 @@ export const defaultPreferences: Preferences = {
   lifestyle: 'family',
 }
 
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value)
+}
+
 function readChoice<T extends string>(value: unknown, valid: ReadonlySet<T>, fallback: T): T {
-  return typeof value === 'string' && valid.has(value as T) ? (value as T) : fallback
+  if (typeof value !== 'string') return fallback
+  for (const option of valid) {
+    if (option === value) return option
+  }
+  return fallback
+}
+
+export function isActivity(value: string): value is Preferences['activity'] {
+  return readChoice(value, validActivities, 'moderate') === value
+}
+
+export function isTransport(value: string): value is Preferences['transport'] {
+  return readChoice(value, validTransports, 'transit') === value
+}
+
+export function isLifestyle(value: string): value is Preferences['lifestyle'] {
+  return readChoice(value, validLifestyles, 'family') === value
 }
 
 export function loadPreferences(storage: Pick<Storage, 'getItem'> = localStorage): Preferences {
   try {
     const stored: unknown = JSON.parse(storage.getItem(preferenceStorageKey) ?? 'null')
-    if (!stored || typeof stored !== 'object' || Array.isArray(stored)) return defaultPreferences
+    if (!isRecord(stored)) return defaultPreferences
 
-    const saved = stored as Record<string, unknown>
     return {
       schedule:
-        typeof saved.schedule === 'string' && saved.schedule.length <= 120
-          ? saved.schedule
+        typeof stored.schedule === 'string' && stored.schedule.length <= 120
+          ? stored.schedule
           : defaultPreferences.schedule,
-      activity: readChoice(saved.activity, validActivities, defaultPreferences.activity),
-      transport: readChoice(saved.transport, validTransports, defaultPreferences.transport),
-      lifestyle: readChoice(saved.lifestyle, validLifestyles, defaultPreferences.lifestyle),
+      activity: readChoice(stored.activity, validActivities, defaultPreferences.activity),
+      transport: readChoice(stored.transport, validTransports, defaultPreferences.transport),
+      lifestyle: readChoice(stored.lifestyle, validLifestyles, defaultPreferences.lifestyle),
     }
   } catch {
     return defaultPreferences

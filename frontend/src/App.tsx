@@ -26,6 +26,16 @@ const InsightsPage = lazy(() =>
   import('./pages/InsightsPage').then(({ InsightsPage: Component }) => ({ default: Component })),
 )
 
+function describeGeolocationError(geoError: GeolocationPositionError): string {
+  if (geoError.code === geoError.PERMISSION_DENIED) {
+    return 'Location permission was not granted. You can search for a city instead.'
+  }
+  if (geoError.code === geoError.TIMEOUT) {
+    return 'Location lookup timed out. Please try again or search for a city.'
+  }
+  return 'Your location could not be determined. Please search for a city.'
+}
+
 export default function App() {
   const [active, setActive] = useState<NavKey>('overview')
   const [city, setCity] = useState('')
@@ -57,7 +67,7 @@ export default function App() {
     [city, coordinates],
   )
 
-  const useLocation = () => {
+  const useLocation = useCallback(() => {
     setLocationError('')
     if (!navigator.geolocation) {
       setLocationError('This browser does not support location access. Search for a city instead.')
@@ -71,36 +81,32 @@ export default function App() {
         setLocating(false)
       },
       (geoError) => {
-        const reason =
-          geoError.code === geoError.PERMISSION_DENIED
-            ? 'Location permission was not granted. You can search for a city instead.'
-            : geoError.code === geoError.TIMEOUT
-              ? 'Location lookup timed out. Please try again or search for a city.'
-              : 'Your location could not be determined. Please search for a city.'
-        setLocationError(reason)
+        setLocationError(describeGeolocationError(geoError))
         setLocating(false)
       },
       { enableHighAccuracy: false, timeout: 10_000, maximumAge: 60_000 },
     )
-  }
+  }, [])
 
-  const retry = () => {
+  const retry = useCallback(() => {
     if (!city && !coordinates) {
       setCity('New Delhi')
       return
     }
     setRefreshKey((key) => key + 1)
-  }
-  const navigate = (key: NavKey) => {
+  }, [city, coordinates])
+
+  const navigate = useCallback((key: NavKey) => {
     setActive(key)
     setMenuOpen(false)
-  }
+  }, [])
+
   const openAssistantWithPrompt = useCallback((prompt: string) => {
     setAssistantPrompt(prompt)
     setActive('assistant')
     setMenuOpen(false)
   }, [])
-  const pageName = active === 'overview' ? 'overview' : active
+
   const titleLocation = coordinates ? (air?.city ?? 'Your location') : city
 
   return (
@@ -111,7 +117,7 @@ export default function App() {
       <Sidebar active={active} onNavigate={navigate} open={menuOpen} onToggle={toggleMenu} />
       <main className="main-content" id="main-content" tabIndex={-1}>
         <Topbar
-          page={pageName}
+          page={active}
           city={titleLocation}
           searchError={city ? (error ?? '') : ''}
           onSearch={searchCity}
